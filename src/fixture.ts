@@ -111,6 +111,19 @@ function findTagInsertPosition(
       return j + 1;
     }
 
+    // Skip raw text / RCDATA bodies so tags inside them are not matched
+    const rawText = /^<(script|style|title|textarea)\b/i.exec(tagText);
+    if (rawText) {
+      const closeTag = new RegExp(`</${rawText[1]}\\s*>`, 'gi');
+      closeTag.lastIndex = j + 1;
+      const close = closeTag.exec(rawHtml);
+      if (!close) {
+        return null;
+      }
+      i = close.index + close[0].length;
+      continue;
+    }
+
     i = j + 1;
   }
 

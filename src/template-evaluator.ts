@@ -44,7 +44,7 @@ function resolveVariable(
 }
 
 function checkSpecialUnicodeInScripts(html: string): void {
-  const scriptRegex = /<script\b[^>]*>([\s\S]*?)<\/script>/gi;
+  const scriptRegex = /<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi;
   let match: RegExpExecArray | null = scriptRegex.exec(html);
   while (match !== null) {
     const content = match[1];

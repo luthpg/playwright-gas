@@ -64,6 +64,12 @@ describe('injectClientShim', () => {
     expect(injectClientShim(quotedAttr, shim)).toBe(
       `<!doctype html>${shim}<html data-info="<head>"><body data-tag="<head>">ok</body></html>`,
     );
+
+    const inScriptBody =
+      '<!doctype html><script>const s = "<head></head>";</script><body>ok</body>';
+    expect(injectClientShim(inScriptBody, shim)).toBe(
+      `<!doctype html>${shim}<script>const s = "<head></head>";</script><body>ok</body>`,
+    );
   });
 });
 
@@ -218,6 +224,9 @@ describe('evaluateHtmlTemplate', () => {
   it('throws GasTemplateError when raw U+2028 or U+2029 is present inside <script>', () => {
     const html = '<script>var s = "a\u2028b";</script>';
     expect(() => evaluateHtmlTemplate(html)).toThrow(GasTemplateError);
+    expect(() =>
+      evaluateHtmlTemplate('<script>var s = "a\u2028b";</script \n>'),
+    ).toThrow(GasTemplateError);
     expect(evaluateHtmlTemplate(html, { checkSpecialUnicode: false })).toBe(
       html,
     );
