@@ -146,17 +146,18 @@ describe('serializeReturnValue', () => {
 });
 
 describe('evaluateHtmlTemplate', () => {
-  it('substitutes <?!= raw ?> and <?= escaped ?> including dotted paths', () => {
+  it('substitutes <?!= raw ?>, <?= escaped ?>, and <?!= JSON.stringify(var) ?> including dotted paths', () => {
     const html =
-      "<h1><?= user.name ?></h1><script>var d=JSON.parse('<?!= payload ?>');</script>";
+      '<h1><?= user.name ?></h1><script>var d=JSON.parse(\'<?!= payload ?>\');var p="<?!= JSON.stringify(parameters) ?>";</script>';
     const evaluated = evaluateHtmlTemplate(html, {
       variables: {
         user: { name: '<b>Bob</b>' },
         payload: '{"ok":true}',
+        parameters: JSON.stringify({ siteTitle: 'Lab' }),
       },
     });
     expect(evaluated).toBe(
-      '<h1>&lt;b&gt;Bob&lt;/b&gt;</h1><script>var d=JSON.parse(\'{"ok":true}\');</script>',
+      '<h1>&lt;b&gt;Bob&lt;/b&gt;</h1><script>var d=JSON.parse(\'{"ok":true}\');var p=""{\\"siteTitle\\":\\"Lab\\"}"";</script>',
     );
   });
 

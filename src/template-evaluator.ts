@@ -73,14 +73,24 @@ export function evaluateHtmlTemplate(
   const failOnUnresolvedScriptlets = options.failOnUnresolvedScriptlets ?? true;
 
   const html = rawHtml.replace(
-    /<\?(!?=)\s*([A-Za-z_$][\w$.]*)\s*\?>/g,
-    (fullMatch, tag: string, expr: string) => {
+    /<\?(!?=)\s*(?:JSON\.stringify\(\s*([A-Za-z_$][\w$.]*)\s*\)|([A-Za-z_$][\w$.]*))\s*\?>/g,
+    (
+      fullMatch,
+      tag: string,
+      jsonExpr: string | undefined,
+      plainExpr: string | undefined,
+    ) => {
+      const expr = jsonExpr ?? plainExpr;
+      if (!expr) {
+        return fullMatch;
+      }
       const resolved = resolveVariable(variables, expr);
       if (!resolved.found) {
         return fullMatch;
       }
-      const str =
-        resolved.value === null || resolved.value === undefined
+      const str = jsonExpr
+        ? JSON.stringify(resolved.value)
+        : resolved.value === null || resolved.value === undefined
           ? ''
           : String(resolved.value);
       return tag === '!=' ? str : escapeHtml(str);
