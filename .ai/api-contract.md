@@ -5,9 +5,9 @@
 ## エントリポイント
 
 - 単一エントリ `"."`:
-  - ESM: `./dist/index.mjs`（型: `./dist/index.d.mts`）
+  - ESM: `./dist/index.mjs`（型: `./dist/index.d.mts`、`package.json` の `"types"` 指定先）
   - CJS: `./dist/index.cjs`（型: `./dist/index.d.cts`）
-  - フォールバック型: `./dist/index.d.ts`
+  - レガシー型フォールバック実体: `./dist/index.d.ts`（`tsdown` の `onSuccess` で `./dist/index.d.mts` から複製生成）
 
 ## 公開値エクスポート（`src/index.ts`）
 
@@ -37,7 +37,7 @@
 - `htmlPath` と `htmlContent` は **排他必須**（両方指定または両方未指定時は `Error` を送出）。
 - `handlers`: 既定 `{}`（`Partial<GasAsyncHandlerMap<THandlers>>`、同期・非同期の両モック関数を許容）。`setHandlers()` は既存ハンドラに浅くマージする。
 - `container`: 既定 `'webapp'`。`webapp` のみ `allow-top-navigation-by-user-activation` を付与。
-- `deliveryMode`: 既定 `'htmlOutput'`。ただし `template` オプション指定時は自動的に `'template'`。
+- `deliveryMode`: 既定 `'htmlOutput'`。ただし `deliveryMode` を省略して `template` オプションを指定した場合は自動的に `'template'` になる（明示的に `deliveryMode: 'htmlOutput'` を指定した場合は `template` オプションより優先されテンプレート展開しない）。
 - `template`: `variables`（ドットパス対応、`<?!= ... ?>` / `<?= ... ?>` / `JSON.stringify(...)`）、`checkSpecialUnicode`（既定 `true`）、`failOnUnresolvedScriptlets`（既定 `true`）。
 - `onReturnDate`: 既定 `'throw'`（`GasSerializationError` 送出）。`'nullify'` 指定時は戻り値全体を `null` 化。
 - `maxConcurrentCalls`: 既定 `10`。超過時は `withFailureHandler` へエラー送出。

@@ -5,7 +5,7 @@
 ### リポジトリ内ドキュメントへの絶対パス（`file:///`）混入
 
 - **NG**: `AGENTS.md`・`README.md`・`.ai/**/*.md`・`.agents/skills/**/*.md` に `file:///c:/Users/...` やマシン固有の絶対パスを書く。
-- **OK**: リポジトリ内のファイル参照はすべて相対パス（`./.ai/README.md`, `src/index.ts` 等）で記述し、`pnpm run check:knowledge` で機械検証する。
+- **OK**: リポジトリ内のファイル参照はすべて相対パス（`./.ai/README.md`, `src/index.ts` 等）で記述する。`AGENTS.md`・`.ai/**/*.md`・`.agents/skills/**/*.md` は `pnpm run check:knowledge` で機械検証し、`README.md` は対象外のため編集時に目視確認する。
 - **理由**: 絶対パスは他環境や GitHub 上でリンク切れになり、個人ディレクトリ名も露出する。
 - **参照**: `scripts/knowledge/check-knowledge-refs.mjs`, `.ai/README.md`
 

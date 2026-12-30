@@ -69,25 +69,48 @@ function stripFencedCodeBlocks(markdown) {
   const lines = markdown.split(/\r?\n/);
   const output = [];
   let inFence = false;
-  let fenceMarker = '';
+  let fenceChar = '';
+  let fenceLength = 0;
 
   for (const line of lines) {
     const trimmed = line.trimStart();
-    const fenceMatch = /^(`{3,}|~{3,})/.exec(trimmed);
-    if (fenceMatch) {
-      if (!inFence) {
+    if (!inFence) {
+      const openMatch = /^(`{3,}|~{3,})/.exec(trimmed);
+      if (openMatch) {
         inFence = true;
-        fenceMarker = fenceMatch[1][0];
-      } else if (trimmed.startsWith(fenceMarker.repeat(3))) {
-        inFence = false;
-        fenceMarker = '';
+        fenceChar = openMatch[1][0];
+        fenceLength = openMatch[1].length;
+        output.push('');
+        continue;
       }
-      output.push('');
+      output.push(line);
       continue;
     }
-    output.push(inFence ? '' : line);
+
+    const closeMatch = /^(`{3,}|~{3,})[ \t]*$/.exec(trimmed);
+    if (
+      closeMatch &&
+      closeMatch[1][0] === fenceChar &&
+      closeMatch[1].length >= fenceLength
+    ) {
+      inFence = false;
+      fenceChar = '';
+      fenceLength = 0;
+    }
+    output.push('');
   }
   return output;
+}
+
+function extractLinkTarget(raw) {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('<')) {
+    const end = trimmed.indexOf('>');
+    if (end !== -1) {
+      return trimmed.slice(1, end).trim();
+    }
+  }
+  return trimmed.split(/\s+/)[0] ?? '';
 }
 
 function verifyFile(filePath) {
@@ -104,7 +127,7 @@ function verifyFile(filePath) {
     const line = lines[idx];
 
     for (const match of line.matchAll(mdLinkRe)) {
-      const rawTarget = match[1].trim().replace(/^<|>$/g, '');
+      const rawTarget = extractLinkTarget(match[1]);
       if (!rawTarget || rawTarget.startsWith('#')) {
         continue;
       }

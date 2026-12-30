@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   evaluateHtmlTemplate,
   type GasAsyncHandlerMap,
+  type GasHandlerMap,
   GasSerializationError,
   GasTemplateError,
   getSandboxAttribute,
@@ -279,13 +280,31 @@ describe('GasAsyncHandlerMap typing', () => {
       getUser: async (id) => ({ id, name: `User ${id}` }),
     };
 
+    const saved: string[] = [];
     const options: MountGasOptions<ServerScripts> = {
       htmlContent: '<div>ok</div>',
       handlers: {
         ...gasnukiMocks,
-        saveItem: () => {},
+        // Contextual void return (Array.prototype.push returns number) must remain assignable
+        saveItem: (title) => saved.push(title),
       },
     };
+
+    // Forwarding Partial<T> from a generic wrapper must remain assignable
+    function createWrapperOptions<T extends GasHandlerMap<T>>(
+      handlers: Partial<T>,
+    ): MountGasOptions<T> {
+      return {
+        htmlContent: '<div>ok</div>',
+        handlers,
+      };
+    }
+
+    const wrapped = createWrapperOptions<ServerScripts>({
+      saveItem: (title) => {
+        saved.push(title);
+      },
+    });
 
     const asyncMap: Partial<GasAsyncHandlerMap<ServerScripts>> =
       options.handlers ?? {};
@@ -293,5 +312,8 @@ describe('GasAsyncHandlerMap typing', () => {
       id: '42',
       name: 'User 42',
     });
+    asyncMap.saveItem?.('a');
+    wrapped.handlers?.saveItem?.('b');
+    expect(saved).toEqual(['a', 'b']);
   });
 });

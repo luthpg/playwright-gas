@@ -4,7 +4,7 @@
 
 ### 既定値や排他オプションの暗黙変更
 
-- **NG**: `mountGas` の既定値（`container: 'webapp'`, `deliveryMode: 'htmlOutput'`, `onReturnDate: 'throw'`, `maxConcurrentCalls: 10`, `checkSpecialUnicode: true`, `failOnUnresolvedScriptlets: true`）や `htmlPath` / `htmlContent` の排他制約を合意なく変更する。
+- **NG**: `mountGas` の既定値（`container: 'webapp'`, `deliveryMode: 'htmlOutput'`（ただし `deliveryMode` 省略かつ `template` 指定時は `'template'`）, `onReturnDate: 'throw'`, `maxConcurrentCalls: 10`, `checkSpecialUnicode: true`, `failOnUnresolvedScriptlets: true`）や `htmlPath` / `htmlContent` の排他制約を合意なく変更する。
 - **OK**: 既定値や必須・排他ルールを変更する場合は破壊的変更として扱い、事前合意・`README.md`・`.ai/api-contract.md` の同期を行う。
 - **理由**: 既存テストの成否が暗黙に反転し、利用者の CI を破壊する。
 - **参照**: `src/fixture.ts`, `src/types.ts`, `.ai/api-contract.md`

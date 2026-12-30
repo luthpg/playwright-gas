@@ -54,9 +54,13 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
+          BEFORE_SHA: ${{ github.event.before }}
+          PR_BODY: ${{ github.event.pull_request.body }}
         run: |
           if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$BASE_REF" ] && git rev-parse --verify --quiet "origin/${BASE_REF}" >/dev/null; then
             pnpm run check:doc-sync -- --base "origin/${BASE_REF}" --ci
+          elif [ "$EVENT_NAME" = "push" ] && [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ] && git rev-parse --verify --quiet "${BEFORE_SHA}^{commit}" >/dev/null; then
+            pnpm run check:doc-sync -- --base "$BEFORE_SHA" --ci
           elif git rev-parse --verify --quiet HEAD~1 >/dev/null; then
             pnpm run check:doc-sync -- --base HEAD~1 --ci
           else

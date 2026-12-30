@@ -54,9 +54,11 @@ export type GasHandlerMap<T> = {
 };
 
 export type GasAsyncHandlerMap<T> = {
-  [K in keyof T]: T[K] extends (...args: infer A) => infer R
-    ? (...args: A) => R | Promise<Awaited<R>>
-    : T[K];
+  [K in keyof T]:
+    | T[K]
+    | (T[K] extends (...args: infer A) => infer R
+        ? (...args: A) => Promise<Awaited<R>>
+        : never);
 };
 
 export interface MountGasOptions<

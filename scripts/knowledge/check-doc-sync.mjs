@@ -62,6 +62,7 @@ const RULES = [
 function parseArgs(argv) {
   let base = null;
   let ci = false;
+  let exemptReason = process.env.DOC_SYNC_EXEMPT_REASON?.trim() ?? '';
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -77,10 +78,35 @@ function parseArgs(argv) {
       i++;
     } else if (arg.startsWith('--base=')) {
       base = arg.slice('--base='.length);
+    } else if (arg === '--exempt-reason') {
+      const next = argv[i + 1];
+      if (!next || next.startsWith('--')) {
+        console.error('Error: --exempt-reason requires a reason argument.');
+        process.exit(2);
+      }
+      exemptReason = next.trim();
+      i++;
+    } else if (arg.startsWith('--exempt-reason=')) {
+      exemptReason = arg.slice('--exempt-reason='.length).trim();
     }
   }
 
-  return { base, ci };
+  if (!exemptReason) {
+    exemptReason = extractExemptReasonFromPrBody(process.env.PR_BODY ?? '');
+  }
+
+  return { base, ci, exemptReason };
+}
+
+function extractExemptReasonFromPrBody(prBody) {
+  if (!prBody) {
+    return '';
+  }
+  const directiveMatch =
+    /^\s*(?:[-*]\s*)?(?:doc-sync-exempt|更新不要)\s*[:：]\s*(.+)$/im.exec(
+      prBody,
+    );
+  return directiveMatch ? directiveMatch[1].trim() : '';
 }
 
 function runGit(args) {
@@ -176,7 +202,7 @@ function collectChangedFiles(baseRef) {
 }
 
 function main() {
-  const { base, ci } = parseArgs(process.argv.slice(2));
+  const { base, ci, exemptReason } = parseArgs(process.argv.slice(2));
   const resolvedBase = resolveBaseRef(base);
   const changedFiles = collectChangedFiles(resolvedBase);
 
@@ -211,6 +237,12 @@ function main() {
     }
 
     if (rule.severity === 'REQUIRED') {
+      if (exemptReason) {
+        console.log(
+          `[EXEMPT] [REQUIRED] ${rule.label}: ${exemptReason}\n  Changed: ${matchedFiles.join(', ')}`,
+        );
+        continue;
+      }
       requiredMissingCount++;
       console.error(
         `[MISSING] [REQUIRED] ${rule.label}\n  Changed: ${matchedFiles.join(', ')}\n  Update at least one of: ${rule.targets.join(', ')}`,
