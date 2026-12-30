@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  evaluateHtmlTemplate,
   GasSerializationError,
+  GasTemplateError,
   getSandboxAttribute,
   injectClientShim,
   normalizeLocationInit,
@@ -128,5 +130,49 @@ describe('serializeReturnValue', () => {
     const obj: Record<string, unknown> = { name: 'loop' };
     obj.self = obj;
     expect(() => serializeReturnValue(obj)).toThrow(GasSerializationError);
+  });
+
+  it('rejects Uint8Array and ArrayBuffer in throw mode and nullifies in nullify mode', () => {
+    expect(() =>
+      serializeReturnValue({ bytes: new Uint8Array([1, 2, 3]) }),
+    ).toThrow(GasSerializationError);
+    expect(
+      serializeReturnValue(
+        { bytes: new Uint8Array([1, 2, 3]) },
+        { onReturnDate: 'nullify' },
+      ),
+    ).toBeNull();
+  });
+});
+
+describe('evaluateHtmlTemplate', () => {
+  it('substitutes <?!= raw ?> and <?= escaped ?> including dotted paths', () => {
+    const html =
+      "<h1><?= user.name ?></h1><script>var d=JSON.parse('<?!= payload ?>');</script>";
+    const evaluated = evaluateHtmlTemplate(html, {
+      variables: {
+        user: { name: '<b>Bob</b>' },
+        payload: '{"ok":true}',
+      },
+    });
+    expect(evaluated).toBe(
+      '<h1>&lt;b&gt;Bob&lt;/b&gt;</h1><script>var d=JSON.parse(\'{"ok":true}\');</script>',
+    );
+  });
+
+  it('throws GasTemplateError when raw U+2028 or U+2029 is present inside <script>', () => {
+    const html = '<script>var s = "a\u2028b";</script>';
+    expect(() => evaluateHtmlTemplate(html)).toThrow(GasTemplateError);
+    expect(evaluateHtmlTemplate(html, { checkSpecialUnicode: false })).toBe(
+      html,
+    );
+  });
+
+  it('throws GasTemplateError on unresolved scriptlets unless opted out', () => {
+    const html = '<p><?= unknownKey ?></p>';
+    expect(() => evaluateHtmlTemplate(html)).toThrow(GasTemplateError);
+    expect(
+      evaluateHtmlTemplate(html, { failOnUnresolvedScriptlets: false }),
+    ).toBe(html);
   });
 });

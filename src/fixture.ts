@@ -15,6 +15,7 @@ import {
 } from './client-shim.js';
 import { getSandboxAttribute } from './sandbox-modes.js';
 import { GasSerializationError, serializeReturnValue } from './serializer.js';
+import { evaluateHtmlTemplate } from './template-evaluator.js';
 import type {
   GasFixtures,
   GasHandlers,
@@ -155,12 +156,13 @@ async function ensureBridge(
             },
           };
         }
-        const error = err instanceof Error ? err : new Error(String(err));
+        // Real GAS strips custom Error subclass names, cause, stack, and extra properties.
+        const message = err instanceof Error ? err.message : String(err);
         return {
           ok: false,
           error: {
-            name: error.name || 'Error',
-            message: error.message || String(err),
+            name: 'Error',
+            message: message || 'ScriptError',
           },
         };
       }
@@ -215,6 +217,13 @@ export function createGasFixtures(): Fixtures<
         options: MountGasOptions<THandlers>,
       ): Promise<MountedGasApp<THandlers>> => {
         const rawHtml = await resolveHtmlContent(options);
+        const deliveryMode =
+          options.deliveryMode ??
+          (options.template ? 'template' : 'htmlOutput');
+        const processedHtml =
+          deliveryMode === 'template'
+            ? evaluateHtmlTemplate(rawHtml, options.template)
+            : rawHtml;
         const container = options.container ?? 'webapp';
         const onReturnDate = options.onReturnDate ?? 'throw';
         const maxConcurrentCalls = options.maxConcurrentCalls ?? 10;
@@ -227,7 +236,7 @@ export function createGasFixtures(): Fixtures<
           maxConcurrentCalls,
           location,
         });
-        const instrumentedHtml = injectClientShim(rawHtml, shimScript);
+        const instrumentedHtml = injectClientShim(processedHtml, shimScript);
 
         const controller = await ensureBridge(
           page,

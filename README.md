@@ -7,7 +7,8 @@ Google Apps Script (GAS) の `HtmlService` が持つ実行制約をローカル�
 - クロスオリジンの二重 iframe 構造（親ページ → `#sandboxFrame` → `#userHtmlFrame`）と `sandbox` 属性を再現します。`container` オプションで `webapp` / `dialog` / `sidebar` の権限差を切り替えられます。
 - `google.script.run` の非同期実行、`withSuccessHandler` / `withFailureHandler` / `withUserObject`、末尾 `_` のプライベート関数拒否、同時実行数上限（既定 10 並列）を検証できます。
 - クライアントからサーバーへの引数検証（`Date`・`Function`・`Symbol`・`BigInt`・`Map`・`Set`・`RegExp`・`Uint8Array`・カスタムクラス・循環参照・単一 `<form>` 以外の DOM 要素の拒否、および `undefined` / `NaN` / `Infinity` / `-0` の正規化）をブラウザ側で実行します。
-- サーバーからクライアントへの戻り値検証を Node.js 側で実行し、`Date` が含まれた場合は既定でパス付きの `GasSerializationError` を送出します（`onReturnDate: 'nullify'` で GAS 本番同様の `null` 化にも切り替え可能）。
+- サーバーからクライアントへの戻り値検証を Node.js 側で実行し、`Date` や TypedArray / `ArrayBuffer` が含まれた場合は既定でパス付きの `GasSerializationError` を送出します（`onReturnDate: 'nullify'` で GAS 本番同様の `null` 化にも切り替え可能）。通常のサーバー例外は GAS 本番と同様に `name`・`cause`・独自プロパティを落とした `Error(message)` として `withFailureHandler` に渡します。
+- `deliveryMode: 'template'`（または `template` オプション指定）により、`HtmlTemplate.evaluate()` 経路の軽量エミュレーションを行えます。`<?!= ... ?>` / `<?= ... ?>` の変数展開に加え、`<script>` 内の未エスケープ特殊 Unicode（`U+2028` / `U+2029`）による `SyntaxError: Unexpected EOF` リスクを `GasTemplateError` で事前検知します。
 - `google.script.host`（`close` / `setWidth` / `setHeight` / `editor.focus` / `origin`）、`google.script.url.getLocation`、`google.script.history` のスタブとスパイ検証 API を備えています。
 - ランタイム依存はなく、ジェネリクス `<THandlers>` を通じて `@ciderjs/gasnuki` のサーバー関数型をそのまま渡して型安全にモックを書けます。
 
@@ -80,15 +81,17 @@ export { expect };
 
 ### `mountGas<THandlers>(options)`
 
-| オプション           | 型                                   | 既定値     | 説明                                                       |
-| -------------------- | ------------------------------------ | ---------- | ---------------------------------------------------------- |
-| `htmlPath`           | `string`                             | -          | ビルド済み単一 HTML ファイルのパス（`htmlContent` と排他） |
-| `htmlContent`        | `string`                             | -          | 直接渡す HTML 文字列（`htmlPath` と排他）                  |
-| `handlers`           | `Partial<THandlers>`                 | `{}`       | `google.script.run` から呼ばれるサーバー側モック関数群     |
-| `container`          | `'webapp' \| 'dialog' \| 'sidebar'`  | `'webapp'` | 二重 iframe に付与する `sandbox` 属性プリセット            |
-| `onReturnDate`       | `'throw' \| 'nullify'`               | `'throw'`  | サーバー戻り値に `Date` が含まれた場合の挙動               |
-| `maxConcurrentCalls` | `number`                             | `10`       | `google.script.run` の最大同時実行数                       |
-| `location`           | `{ parameter?, parameters?, hash? }` | `{}`       | `google.script.url.getLocation` が返す初期値               |
+| オプション           | 型                                                                  | 既定値         | 説明                                                                                                     |
+| -------------------- | ------------------------------------------------------------------- | -------------- | -------------------------------------------------------------------------------------------------------- |
+| `htmlPath`           | `string`                                                            | -              | ビルド済み単一 HTML ファイルのパス（`htmlContent` と排他）                                               |
+| `htmlContent`        | `string`                                                            | -              | 直接渡す HTML 文字列（`htmlPath` と排他）                                                                |
+| `handlers`           | `Partial<THandlers>`                                                | `{}`           | `google.script.run` から呼ばれるサーバー側モック関数群                                                   |
+| `container`          | `'webapp' \| 'dialog' \| 'sidebar'`                                 | `'webapp'`     | 二重 iframe に付与する `sandbox` 属性プリセット                                                          |
+| `deliveryMode`       | `'htmlOutput' \| 'template'`                                        | `'htmlOutput'` | HTML の配信経路（`template` 指定時はスクリプトレット展開と U+2028/U+2029 検査を実行）                    |
+| `template`           | `{ variables?, checkSpecialUnicode?, failOnUnresolvedScriptlets? }` | -              | `HtmlTemplate.evaluate()` 相当の評価オプション（指定時は `deliveryMode` が自動的に `'template'` になる） |
+| `onReturnDate`       | `'throw' \| 'nullify'`                                              | `'throw'`      | サーバー戻り値に `Date` 等が含まれた場合の挙動                                                           |
+| `maxConcurrentCalls` | `number`                                                            | `10`           | `google.script.run` の最大同時実行数                                                                     |
+| `location`           | `{ parameter?, parameters?, hash? }`                                | `{}`           | `google.script.url.getLocation` が返す初期値                                                             |
 
 戻り値 `MountedGasApp`:
 
@@ -101,7 +104,7 @@ export { expect };
 ## スコープ外
 
 - Google アカウント認証画面・OAuth 同意フロー
-- GAS サーバー側の HTML テンプレート評価（`<?!= ... ?>`）。`vite-plugin-google-apps-script` や `vite-plugin-singlefile` 等でビルドした単一 HTML を入力対象とします。
+- `<? ... ?>` 内に任意の GAS サーバーコード（ループや `SpreadsheetApp` 呼び出し等）を書く完全なテンプレート実行。`deliveryMode: 'template'` はビルド済み HTML への変数差し込み（`<?!= key ?>` / `<?= key ?>`）と `U+2028` / `U+2029` 破損検知に絞っています。
 
 ## ライセンス
 

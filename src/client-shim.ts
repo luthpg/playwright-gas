@@ -106,9 +106,9 @@ export function createClientShimScript(config: ClientShimConfig): string {
     return plain;
   }
 
-  function validateAndNormalizeArg(value, path, seen) {
+  function validateAndNormalizeArg(value, propKey, seen) {
     if (value === null || value === undefined) {
-      return value === undefined ? null : null;
+      return null;
     }
     var t = typeof value;
     if (t === 'boolean' || t === 'string') {
@@ -121,37 +121,28 @@ export function createClientShimScript(config: ClientShimConfig): string {
       return Object.is(value, -0) ? 0 : value;
     }
     if (t === 'bigint') {
-      throw new Error('Unknown type: bigint at ' + path);
+      throw new Error('Unknown type: bigint');
     }
     if (t === 'function' || t === 'symbol') {
-      throw new TypeError('Failed due to illegal value in property: ' + t + ' at ' + path);
+      throw new TypeError('Failed due to illegal value in property: ' + propKey);
     }
     if (value instanceof Date) {
-      throw new TypeError('Failed due to illegal value in property: Date at ' + path);
+      throw new TypeError('Failed due to illegal value in property: ' + propKey);
     }
     if (value instanceof RegExp || value instanceof Map || value instanceof Set) {
-      throw new TypeError(
-        'Failed due to illegal value in property: ' +
-          Object.prototype.toString.call(value) +
-          ' at ' +
-          path
-      );
+      throw new TypeError('Failed due to illegal value in property: ' + propKey);
     }
     if (
       (typeof ArrayBuffer !== 'undefined' && value instanceof ArrayBuffer) ||
       (typeof ArrayBuffer !== 'undefined' && ArrayBuffer.isView(value))
     ) {
-      throw new TypeError('Failed due to illegal value in property: binary view at ' + path);
+      throw new TypeError('Failed due to illegal value in property: ' + propKey);
     }
     if (typeof Node !== 'undefined' && value instanceof Node) {
-      throw new TypeError(
-        'Failed due to illegal value in property: DOM Node at ' +
-          path +
-          ' (only a single HTMLFormElement argument is allowed)'
-      );
+      throw new TypeError('Failed due to illegal value in property: ' + propKey);
     }
     if (seen.has(value)) {
-      throw new TypeError('Failed due to circular reference at ' + path);
+      throw new TypeError('Failed due to circular reference.');
     }
 
     seen.add(value);
@@ -162,16 +153,14 @@ export function createClientShimScript(config: ClientShimConfig): string {
           if (!(i in value) || value[i] === undefined) {
             arr.push(null);
           } else {
-            arr.push(validateAndNormalizeArg(value[i], path + '[' + i + ']', seen));
+            arr.push(validateAndNormalizeArg(value[i], String(i), seen));
           }
         }
         return arr;
       }
 
       if (!isPlainObject(value)) {
-        throw new TypeError(
-          'Failed due to illegal value in property: non-plain object at ' + path
-        );
+        throw new TypeError('Failed due to illegal value in property: ' + propKey);
       }
 
       var obj = {};
@@ -182,7 +171,7 @@ export function createClientShimScript(config: ClientShimConfig): string {
         if (propVal === undefined) {
           continue;
         }
-        obj[key] = validateAndNormalizeArg(propVal, path + '.' + key, seen);
+        obj[key] = validateAndNormalizeArg(propVal, key, seen);
       }
       return obj;
     } finally {
@@ -203,7 +192,7 @@ export function createClientShimScript(config: ClientShimConfig): string {
       if (rawArgs[i] === undefined) {
         normalized.push(null);
       } else {
-        normalized.push(validateAndNormalizeArg(rawArgs[i], 'args[' + i + ']', new Set()));
+        normalized.push(validateAndNormalizeArg(rawArgs[i], String(i), new Set()));
       }
     }
     return normalized;

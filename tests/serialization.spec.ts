@@ -105,6 +105,7 @@ test.describe('google.script.run RPC and serialization', () => {
 
       const cases: Array<[string, () => void]> = [
         ['Date', () => run.echo(new Date())],
+        ['NestedDate', () => run.echo({ createdAt: new Date() })],
         ['Function', () => run.echo(() => {})],
         ['Symbol', () => run.echo(Symbol('s'))],
         ['BigInt', () => run.echo(10n)],
@@ -134,9 +135,18 @@ test.describe('google.script.run RPC and serialization', () => {
     for (const item of results) {
       expect(item.threw, `${item.label} should throw synchronously`).toBe(true);
       if (item.label === 'BigInt') {
-        expect(item.message).toContain('Unknown type: bigint');
+        expect(item.message).toBe('Unknown type: bigint');
+      } else if (item.label === 'Circular') {
+        expect(item.name).toBe('TypeError');
+        expect(item.message).toBe('Failed due to circular reference.');
+      } else if (item.label === 'NestedDate') {
+        expect(item.name).toBe('TypeError');
+        expect(item.message).toBe(
+          'Failed due to illegal value in property: createdAt',
+        );
       } else {
         expect(item.name).toBe('TypeError');
+        expect(item.message).toBe('Failed due to illegal value in property: 0');
       }
     }
   });
@@ -294,5 +304,53 @@ test.describe('google.script.run RPC and serialization', () => {
       });
 
     expect(nullifyResult).toBeNull();
+  });
+
+  test('strips custom Error subclass name, cause, and extra properties in withFailureHandler', async ({
+    mountGas,
+  }) => {
+    class DomainError extends Error {
+      code = 'E_DOMAIN';
+      constructor(message: string) {
+        super(message, { cause: new Error('inner cause') });
+        this.name = 'DomainError';
+      }
+    }
+
+    const { frame } = await mountGas({
+      htmlContent: RPC_TEST_HTML,
+      handlers: {
+        failServer: () => {
+          throw new DomainError('権限がありません');
+        },
+      },
+    });
+
+    const received = await frame.locator(':root').evaluate(() => {
+      return new Promise<{
+        name: string;
+        message: string;
+        hasCode: boolean;
+        hasCause: boolean;
+      }>((resolvePromise) => {
+        (window as any).google.script.run
+          .withFailureHandler((err: any) => {
+            resolvePromise({
+              name: err.name,
+              message: err.message,
+              hasCode: 'code' in err,
+              hasCause: 'cause' in err,
+            });
+          })
+          .failServer();
+      });
+    });
+
+    expect(received).toEqual({
+      name: 'Error',
+      message: '権限がありません',
+      hasCode: false,
+      hasCause: false,
+    });
   });
 });

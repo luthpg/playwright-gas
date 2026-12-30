@@ -66,6 +66,19 @@ function serializeNode(
     );
   }
 
+  if (
+    value instanceof ArrayBuffer ||
+    (typeof ArrayBuffer !== 'undefined' && ArrayBuffer.isView(value))
+  ) {
+    if (onReturnDate === 'nullify') {
+      return NULLIFY_SIGNAL;
+    }
+    throw new GasSerializationError(
+      path,
+      'Binary buffer or TypedArray cannot be returned from google.script.run. Convert it to number[] or a base64 string.',
+    );
+  }
+
   if (value instanceof Map || value instanceof Set || value instanceof RegExp) {
     // Verified on live GAS: Map, Set, and RegExp degrade to empty plain objects.
     return {};

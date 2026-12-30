@@ -15,14 +15,20 @@ export {
   type SerializeReturnOptions,
   serializeReturnValue,
 } from './serializer.js';
+export {
+  evaluateHtmlTemplate,
+  GasTemplateError,
+} from './template-evaluator.js';
 export type {
   GasContainerType,
+  GasDeliveryMode,
   GasFixtures,
   GasHandlers,
   GasHistoryEntry,
   GasHostCallLog,
   GasLocation,
   GasLocationInit,
+  GasTemplateOptions,
   MountedGasApp,
   MountGasFn,
   MountGasOptions,
