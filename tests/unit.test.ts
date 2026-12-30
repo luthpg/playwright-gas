@@ -2,10 +2,12 @@ import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import {
   evaluateHtmlTemplate,
+  type GasAsyncHandlerMap,
   GasSerializationError,
   GasTemplateError,
   getSandboxAttribute,
   injectClientShim,
+  type MountGasOptions,
   normalizeLocationInit,
   serializeReturnValue,
 } from '../src/index.js';
@@ -259,5 +261,37 @@ describe('evaluateHtmlTemplate', () => {
         variables: { value: '<?xml version="1.0"?>' },
       }),
     ).toBe('<?xml version="1.0"?>');
+  });
+});
+
+describe('GasAsyncHandlerMap typing', () => {
+  it('accepts both synchronous and Promise-returning mock implementations for sync server interfaces', async () => {
+    interface ServerScripts {
+      getUser: (id: string) => { id: string; name: string };
+      saveItem: (title: string) => void;
+    }
+
+    // Compatible with @ciderjs/gasnuki PartialScriptType<ServerScripts>
+    const gasnukiMocks: Partial<{
+      getUser: (id: string) => Promise<{ id: string; name: string }>;
+      saveItem: (title: string) => Promise<void>;
+    }> = {
+      getUser: async (id) => ({ id, name: `User ${id}` }),
+    };
+
+    const options: MountGasOptions<ServerScripts> = {
+      htmlContent: '<div>ok</div>',
+      handlers: {
+        ...gasnukiMocks,
+        saveItem: () => {},
+      },
+    };
+
+    const asyncMap: Partial<GasAsyncHandlerMap<ServerScripts>> =
+      options.handlers ?? {};
+    expect(await asyncMap.getUser?.('42')).toEqual({
+      id: '42',
+      name: 'User 42',
+    });
   });
 });

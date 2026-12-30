@@ -1,6 +1,6 @@
 {
   "name": "@ciderjs/playwright-gas",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Playwright test fixtures for Google Apps Script HtmlService sandbox and google.script.run emulation",
   "type": "module",
   "sideEffects": false,
@@ -30,8 +30,10 @@
     "test:e2e": "playwright test",
     "test": "pnpm run test:unit && pnpm run test:e2e",
     "build": "tsdown",
-    "ci": "pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build",
-    "pack:check": "npm pack --dry-run --ignore-scripts"
+    "ci": "pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build && pnpm run check:knowledge",
+    "pack:check": "npm pack --dry-run --ignore-scripts",
+    "check:knowledge": "node scripts/knowledge/check-knowledge-refs.mjs",
+    "check:doc-sync": "node scripts/knowledge/check-doc-sync.mjs"
   },
   "keywords": [
     "playwright",

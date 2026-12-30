@@ -53,6 +53,12 @@ export type GasHandlerMap<T> = {
   [K in keyof T]: GasHandlerFn;
 };
 
+export type GasAsyncHandlerMap<T> = {
+  [K in keyof T]: T[K] extends (...args: infer A) => infer R
+    ? (...args: A) => R | Promise<Awaited<R>>
+    : T[K];
+};
+
 export interface MountGasOptions<
   THandlers extends GasHandlerMap<THandlers> = GasHandlers,
 > {
@@ -61,7 +67,7 @@ export interface MountGasOptions<
   /** 生の HTML 文字列 (htmlPath と排他) */
   htmlContent?: string;
   /** google.script.run から呼ばれるサーバー側モック関数群 */
-  handlers?: Partial<THandlers>;
+  handlers?: Partial<GasAsyncHandlerMap<THandlers>>;
   /**
    * 実行コンテナ種別
    * - webapp: allow-top-navigation-by-user-activation あり
@@ -111,7 +117,7 @@ export interface MountedGasApp<
   /** 外側 (#sandboxFrame) の FrameLocator */
   sandboxFrame: FrameLocator;
   /** テスト途中でハンドラを差し替える */
-  setHandlers: (handlers: Partial<THandlers>) => void;
+  setHandlers: (handlers: Partial<GasAsyncHandlerMap<THandlers>>) => void;
   /** google.script.host.* の呼び出し状態を取得する */
   getHostState: () => Promise<GasHostCallLog>;
   /** google.script.history.* の呼び出し履歴を取得する */
