@@ -103,7 +103,7 @@ function extractExemptReasonFromPrBody(prBody) {
     return '';
   }
   const directiveMatch =
-    /^\s*(?:[-*]\s*)?(?:doc-sync-exempt|更新不要)\s*[:：]\s*(.+)$/im.exec(
+    /^[ \t]*(?:[-*][ \t]+)?(?:doc-sync-exempt|更新不要)[ \t]*[:：][ \t]*(\S[^\r\n]*)$/im.exec(
       prBody,
     );
   return directiveMatch ? directiveMatch[1].trim() : '';
