@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <title>GAS Sample App</title>
+  </head>
+  <body>
+    <h1>アイテム一覧</h1>
+    <ul id="list"></ul>
+    <button id="close-btn" type="button">閉じる</button>
+    <script>
+      google.script.run
+        .withSuccessHandler((items) => {
+          var ul = document.getElementById('list');
+          items.forEach((item) => {
+            var li = document.createElement('li');
+            li.textContent = item.name;
+            ul.appendChild(li);
+          });
+        })
+        .getItems();
+
+      document.getElementById('close-btn').addEventListener('click', () => {
+        google.script.host.close();
+      });
+    </script>
+  </body>
+</html>
