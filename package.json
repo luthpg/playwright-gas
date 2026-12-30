@@ -46,11 +46,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ciderjs/playwright-gas.git"
+    "url": "git+https://github.com/luthpg/playwright-gas.git"
   },
   "homepage": "https://ciderlabs.link/docs/playwright-gas/",
   "bugs": {
-    "url": "https://github.com/ciderjs/playwright-gas/issues"
+    "url": "https://github.com/luthpg/playwright-gas/issues"
   },
   "engines": {
     "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
