@@ -1,3 +1,4 @@
+import { types } from 'node:util';
 import type { ReturnDateBehavior } from './types.js';
 
 export class GasSerializationError extends Error {
@@ -17,6 +18,19 @@ export interface SerializeReturnOptions {
 }
 
 const NULLIFY_SIGNAL = Symbol('NULLIFY_RETURN_VALUE');
+
+function setOwnProperty(
+  target: Record<string, unknown>,
+  key: string,
+  value: unknown,
+): void {
+  Object.defineProperty(target, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  });
+}
 
 function serializeNode(
   value: unknown,
@@ -56,7 +70,7 @@ function serializeNode(
     );
   }
 
-  if (value instanceof Date) {
+  if (types.isDate(value)) {
     if (onReturnDate === 'nullify') {
       return NULLIFY_SIGNAL;
     }
@@ -67,7 +81,7 @@ function serializeNode(
   }
 
   if (
-    value instanceof ArrayBuffer ||
+    types.isAnyArrayBuffer(value) ||
     (typeof ArrayBuffer !== 'undefined' && ArrayBuffer.isView(value))
   ) {
     if (onReturnDate === 'nullify') {
@@ -79,7 +93,7 @@ function serializeNode(
     );
   }
 
-  if (value instanceof Map || value instanceof Set || value instanceof RegExp) {
+  if (types.isMap(value) || types.isSet(value) || types.isRegExp(value)) {
     // Verified on live GAS: Map, Set, and RegExp degrade to empty plain objects.
     return {};
   }
@@ -120,7 +134,7 @@ function serializeNode(
           return NULLIFY_SIGNAL;
         }
         // Verified on live GAS: Server -> Client preserves keys with undefined values as null.
-        result[key] = serializedProp;
+        setOwnProperty(result, key, serializedProp);
       }
       return result;
     } finally {

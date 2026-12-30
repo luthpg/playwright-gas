@@ -25,7 +25,7 @@ export function normalizeLocationInit(init?: GasLocationInit): GasLocation {
     for (const [key, value] of Object.entries(init.parameter)) {
       const str = String(value);
       parameter[key] = str;
-      if (!(key in parameters)) {
+      if (!Object.hasOwn(parameters, key)) {
         parameters[key] = [str];
       }
     }
@@ -71,12 +71,42 @@ export function createClientShimScript(config: ClientShimConfig): string {
   window.__playwrightGasHostState = hostState;
   window.__playwrightGasHistoryLog = historyLog;
 
+  function defineOwnDataProp(target, key, value) {
+    Object.defineProperty(target, key, {
+      value: value,
+      enumerable: true,
+      writable: true,
+      configurable: true
+    });
+  }
+
+  function cloneSnapshot(value) {
+    if (value === undefined || value === null) {
+      return null;
+    }
+    if (typeof structuredClone === 'function') {
+      try {
+        return structuredClone(value);
+      } catch (_e) {
+        // Fallback to JSON cloning for non-structured-cloneable values
+      }
+    }
+    try {
+      return JSON.parse(JSON.stringify(value));
+    } catch (_e) {
+      return value;
+    }
+  }
+
   function isPlainObject(value) {
     if (Object.prototype.toString.call(value) !== '[object Object]') {
       return false;
     }
     var proto = Object.getPrototypeOf(value);
-    return proto === null || proto === Object.prototype;
+    if (proto === null) {
+      return true;
+    }
+    return Object.getPrototypeOf(proto) === null;
   }
 
   function serializeFormElement(form) {
@@ -101,7 +131,7 @@ export function createClientShimScript(config: ClientShimConfig): string {
     });
     var plain = {};
     for (var i = 0; i < keys.length; i++) {
-      plain[keys[i]] = result[keys[i]];
+      defineOwnDataProp(plain, keys[i], result[keys[i]]);
     }
     return plain;
   }
@@ -171,7 +201,7 @@ export function createClientShimScript(config: ClientShimConfig): string {
         if (propVal === undefined) {
           continue;
         }
-        obj[key] = validateAndNormalizeArg(propVal, key, seen);
+        defineOwnDataProp(obj, key, validateAndNormalizeArg(propVal, key, seen));
       }
       return obj;
     } finally {
@@ -290,10 +320,16 @@ export function createClientShimScript(config: ClientShimConfig): string {
             }
 
             inFlightCount++;
-            Promise.resolve(bridge({ fnName: fnName, args: normalizedArgs }))
+            Promise.resolve(
+              bridge(JSON.stringify({ fnName: fnName, args: normalizedArgs }))
+            )
               .then(
-                function (response) {
+                function (rawResponse) {
                   inFlightCount--;
+                  var response =
+                    typeof rawResponse === 'string'
+                      ? JSON.parse(rawResponse)
+                      : rawResponse;
                   if (response && response.ok) {
                     if (typeof state.successHandler === 'function') {
                       state.successHandler(response.value, state.userObject);
@@ -393,8 +429,8 @@ export function createClientShimScript(config: ClientShimConfig): string {
       push: function (stateObject, params, hash) {
         var entry = {
           action: 'push',
-          state: stateObject === undefined ? null : stateObject,
-          params: params === undefined ? null : params,
+          state: cloneSnapshot(stateObject),
+          params: cloneSnapshot(params),
           hash: hash === undefined ? null : hash
         };
         historyLog.push(entry);
@@ -403,8 +439,8 @@ export function createClientShimScript(config: ClientShimConfig): string {
       replace: function (stateObject, params, hash) {
         var entry = {
           action: 'replace',
-          state: stateObject === undefined ? null : stateObject,
-          params: params === undefined ? null : params,
+          state: cloneSnapshot(stateObject),
+          params: cloneSnapshot(params),
           hash: hash === undefined ? null : hash
         };
         historyLog.push(entry);

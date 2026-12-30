@@ -95,7 +95,15 @@ test.describe('double iframe sandbox, host, url, and history', () => {
 
     const updatedLocation = await frame.locator(':root').evaluate(() => {
       const gs = (window as any).google.script;
-      gs.history.push({ step: 2 }, { view: 'edit' }, 'form');
+      const state = { step: 2 };
+      const params = { view: 'edit' };
+      gs.history.push(state, params, 'form');
+      // Mutate caller-owned objects after push to verify snapshot isolation
+      state.step = 999;
+      params.view = 'mutated';
+      // Change iframe URL via hash and pushState to verify frame lookup stays resilient
+      window.location.hash = '#after-push';
+      window.history.pushState({}, '', '/userCodeAppPanel/nested?tab=1#hash');
       return new Promise<unknown>((resolvePromise) => {
         gs.url.getLocation(resolvePromise);
       });
@@ -105,6 +113,9 @@ test.describe('double iframe sandbox, host, url, and history', () => {
       parameters: { view: ['edit'] },
       hash: 'form',
     });
+
+    const hostStateAfterNav = await getHostState();
+    expect(hostStateAfterNav.width).toBe(640);
 
     const historyLog = await getHistoryLog();
     expect(historyLog).toEqual([

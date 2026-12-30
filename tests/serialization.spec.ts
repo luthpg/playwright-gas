@@ -6,7 +6,6 @@ interface SampleServerScripts {
   echo: (payload: unknown) => unknown;
   slowTask: (id: number) => Promise<number>;
   getWithDate: () => { items: Array<{ createdAt: Date }> };
-  [key: string]: (...args: any[]) => any;
 }
 
 const RPC_TEST_HTML = `<!DOCTYPE html>
@@ -352,5 +351,63 @@ test.describe('google.script.run RPC and serialization', () => {
       hasCode: false,
       hasCause: false,
     });
+  });
+
+  test('does not resolve inherited Object.prototype properties as handlers, accepts cross-realm plain objects, and preserves __proto__ keys', async ({
+    mountGas,
+  }) => {
+    let receivedProtoArg: Record<string, unknown> | undefined;
+    const { frame } = await mountGas({
+      htmlContent: RPC_TEST_HTML,
+      handlers: {
+        echo: (val: unknown) => {
+          receivedProtoArg = val as Record<string, unknown>;
+          return val;
+        },
+      },
+    });
+
+    const constructorErr = await frame.locator(':root').evaluate(() => {
+      return new Promise<string>((resolvePromise) => {
+        (window as any).google.script.run
+          .withFailureHandler((err: Error) => resolvePromise(err.message))
+          .constructor();
+      });
+    });
+    expect(constructorErr).toContain('Script function not found: constructor');
+
+    const crossRealmRes = await frame.locator(':root').evaluate(() => {
+      const childIframe = document.createElement('iframe');
+      document.body.appendChild(childIframe);
+      const childWin = childIframe.contentWindow as any;
+      const plainFromChild = childWin.eval('({ ok: true, count: 3 })');
+      return new Promise<unknown>((resolvePromise, rejectPromise) => {
+        (window as any).google.script.run
+          .withSuccessHandler(resolvePromise)
+          .withFailureHandler(rejectPromise)
+          .echo(plainFromChild);
+      });
+    });
+    expect(crossRealmRes).toEqual({ ok: true, count: 3 });
+
+    const hasOwnProtoOnReturn = await frame.locator(':root').evaluate(() => {
+      const payload = JSON.parse('{"__proto__":{"keep":1},"a":2}');
+      return new Promise<boolean>((resolvePromise, rejectPromise) => {
+        (window as any).google.script.run
+          .withSuccessHandler((res: Record<string, unknown>) => {
+            const protoVal = Object.getOwnPropertyDescriptor(res, '__proto__')
+              ?.value as { keep: number } | undefined;
+            resolvePromise(
+              Object.hasOwn(res, '__proto__') && protoVal?.keep === 1,
+            );
+          })
+          .withFailureHandler(rejectPromise)
+          .echo(payload);
+      });
+    });
+    expect(
+      receivedProtoArg && Object.hasOwn(receivedProtoArg, '__proto__'),
+    ).toBe(true);
+    expect(hasOwnProtoOnReturn).toBe(true);
   });
 });

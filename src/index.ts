@@ -23,6 +23,8 @@ export type {
   GasContainerType,
   GasDeliveryMode,
   GasFixtures,
+  GasHandlerFn,
+  GasHandlerMap,
   GasHandlers,
   GasHistoryEntry,
   GasHostCallLog,

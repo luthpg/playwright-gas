@@ -18,6 +18,7 @@ import { GasSerializationError, serializeReturnValue } from './serializer.js';
 import { evaluateHtmlTemplate } from './template-evaluator.js';
 import type {
   GasFixtures,
+  GasHandlerMap,
   GasHandlers,
   GasHistoryEntry,
   GasHostCallLog,
@@ -55,22 +56,85 @@ interface PageBridgeController {
 
 const pageControllers = new WeakMap<Page, PageBridgeController>();
 
+function findTagInsertPosition(
+  rawHtml: string,
+  target: 'head' | 'doctype',
+): number | null {
+  const len = rawHtml.length;
+  let i = 0;
+
+  while (i < len) {
+    const lt = rawHtml.indexOf('<', i);
+    if (lt === -1) {
+      return null;
+    }
+
+    // Skip HTML comments
+    if (rawHtml.startsWith('<!--', lt)) {
+      const commentEnd = rawHtml.indexOf('-->', lt + 4);
+      if (commentEnd === -1) {
+        return null;
+      }
+      i = commentEnd + 3;
+      continue;
+    }
+
+    // Scan to the end of this tag, respecting quoted attribute values
+    let j = lt + 1;
+    let quote: string | null = null;
+    while (j < len) {
+      const ch = rawHtml[j];
+      if (quote) {
+        if (ch === quote) {
+          quote = null;
+        }
+      } else if (ch === '"' || ch === "'") {
+        quote = ch;
+      } else if (ch === '>') {
+        break;
+      }
+      j++;
+    }
+
+    if (j >= len) {
+      return null;
+    }
+
+    const tagText = rawHtml.slice(lt, j + 1);
+    if (target === 'head' && /^<head(?:\s|>|\/)/i.test(tagText)) {
+      return j + 1;
+    }
+    if (
+      target === 'doctype' &&
+      /^<!doctype\s+html(?:\s[^>]*)?>$/i.test(tagText)
+    ) {
+      return j + 1;
+    }
+
+    i = j + 1;
+  }
+
+  return null;
+}
+
 export function injectClientShim(
   rawHtml: string,
   shimScriptTag: string,
 ): string {
-  const headMatch = rawHtml.match(/<head(?:\s[^>]*)?>/i);
-  if (headMatch && headMatch.index !== undefined) {
-    const insertPos = headMatch.index + headMatch[0].length;
+  const headInsertPos = findTagInsertPosition(rawHtml, 'head');
+  if (headInsertPos !== null) {
     return (
-      rawHtml.slice(0, insertPos) + shimScriptTag + rawHtml.slice(insertPos)
+      rawHtml.slice(0, headInsertPos) +
+      shimScriptTag +
+      rawHtml.slice(headInsertPos)
     );
   }
-  const doctypeMatch = rawHtml.match(/<!doctype\s+html\s*>/i);
-  if (doctypeMatch && doctypeMatch.index !== undefined) {
-    const insertPos = doctypeMatch.index + doctypeMatch[0].length;
+  const doctypeInsertPos = findTagInsertPosition(rawHtml, 'doctype');
+  if (doctypeInsertPos !== null) {
     return (
-      rawHtml.slice(0, insertPos) + shimScriptTag + rawHtml.slice(insertPos)
+      rawHtml.slice(0, doctypeInsertPos) +
+      shimScriptTag +
+      rawHtml.slice(doctypeInsertPos)
     );
   }
   return shimScriptTag + rawHtml;
@@ -116,28 +180,30 @@ async function ensureBridge(
 
   await page.exposeBinding(
     BRIDGE_NAME,
-    async (_source, payload: BridgePayload): Promise<BridgeResponse> => {
-      const { fnName, args } = payload;
+    async (_source, payloadJson: string): Promise<string> => {
+      const { fnName, args } = JSON.parse(payloadJson) as BridgePayload;
 
       if (fnName.endsWith('_')) {
-        return {
+        return JSON.stringify({
           ok: false,
           error: {
             name: 'Error',
             message: `Script function not found: ${fnName} (functions ending with "_" are private in Google Apps Script)`,
           },
-        };
+        } satisfies BridgeResponse);
       }
 
-      const handler = controller.handlers[fnName];
+      const handler = Object.hasOwn(controller.handlers, fnName)
+        ? controller.handlers[fnName]
+        : undefined;
       if (typeof handler !== 'function') {
-        return {
+        return JSON.stringify({
           ok: false,
           error: {
             name: 'Error',
             message: `Script function not found: ${fnName}`,
           },
-        };
+        } satisfies BridgeResponse);
       }
 
       try {
@@ -145,26 +211,29 @@ async function ensureBridge(
         const serialized = serializeReturnValue(rawResult, {
           onReturnDate: controller.onReturnDate,
         });
-        return { ok: true, value: serialized };
+        return JSON.stringify({
+          ok: true,
+          value: serialized,
+        } satisfies BridgeResponse);
       } catch (err) {
         if (err instanceof GasSerializationError) {
-          return {
+          return JSON.stringify({
             ok: false,
             error: {
               name: err.name,
               message: err.message,
             },
-          };
+          } satisfies BridgeResponse);
         }
         // Real GAS strips custom Error subclass names, cause, stack, and extra properties.
         const message = err instanceof Error ? err.message : String(err);
-        return {
+        return JSON.stringify({
           ok: false,
           error: {
             name: 'Error',
             message: message || 'ScriptError',
           },
-        };
+        } satisfies BridgeResponse);
       }
     },
   );
@@ -172,7 +241,7 @@ async function ensureBridge(
   return controller;
 }
 
-async function resolveHtmlContent<THandlers extends GasHandlers>(
+async function resolveHtmlContent<THandlers extends GasHandlerMap<THandlers>>(
   options: MountGasOptions<THandlers>,
 ): Promise<string> {
   const hasPath = options.htmlPath !== undefined;
@@ -212,7 +281,7 @@ export function createGasFixtures(): Fixtures<
       };
 
       const mountGas: MountGasFn = async <
-        THandlers extends GasHandlers = GasHandlers,
+        THandlers extends GasHandlerMap<THandlers> = GasHandlers,
       >(
         options: MountGasOptions<THandlers>,
       ): Promise<MountedGasApp<THandlers>> => {
@@ -280,18 +349,6 @@ export function createGasFixtures(): Fixtures<
         // Ensure inner userHtmlFrame has finished loading
         await frame.locator(':root').waitFor({ state: 'attached' });
 
-        const getInnerFrame = () => {
-          const inner = page
-            .frames()
-            .find((f) => f.url() === GAS_USER_HTML_URL);
-          if (!inner) {
-            throw new Error(
-              'Unable to locate inner #userHtmlFrame. The page may have navigated away.',
-            );
-          }
-          return inner;
-        };
-
         return {
           frame,
           sandboxFrame,
@@ -302,8 +359,7 @@ export function createGasFixtures(): Fixtures<
             };
           },
           async getHostState(): Promise<GasHostCallLog> {
-            const inner = getInnerFrame();
-            return inner.evaluate(() => {
+            return frame.locator(':root').evaluate(() => {
               const state = (
                 window as unknown as {
                   __playwrightGasHostState?: GasHostCallLog;
@@ -316,8 +372,7 @@ export function createGasFixtures(): Fixtures<
             });
           },
           async getHistoryLog(): Promise<GasHistoryEntry[]> {
-            const inner = getInnerFrame();
-            return inner.evaluate(() => {
+            return frame.locator(':root').evaluate(() => {
               const log = (
                 window as unknown as {
                   __playwrightGasHistoryLog?: GasHistoryEntry[];

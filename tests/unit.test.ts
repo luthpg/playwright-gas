@@ -1,3 +1,4 @@
+import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import {
   evaluateHtmlTemplate,
@@ -50,6 +51,20 @@ describe('injectClientShim', () => {
     const html = '<div>fragment</div>';
     expect(injectClientShim(html, shim)).toBe(`${shim}<div>fragment</div>`);
   });
+
+  it('ignores <head> inside HTML comments and quoted attribute values', () => {
+    const commented =
+      '<!doctype html><!-- <head> --><html><head><title>x</title></head><body></body></html>';
+    expect(injectClientShim(commented, shim)).toBe(
+      `<!doctype html><!-- <head> --><html><head>${shim}<title>x</title></head><body></body></html>`,
+    );
+
+    const quotedAttr =
+      '<!doctype html><html data-info="<head>"><body data-tag="<head>">ok</body></html>';
+    expect(injectClientShim(quotedAttr, shim)).toBe(
+      `<!doctype html>${shim}<html data-info="<head>"><body data-tag="<head>">ok</body></html>`,
+    );
+  });
 });
 
 describe('normalizeLocationInit', () => {
@@ -72,6 +87,16 @@ describe('normalizeLocationInit', () => {
       parameters: {},
       hash: '',
     });
+  });
+
+  it('uses own-property checks for inherited Object.prototype keys like toString and constructor', () => {
+    const loc = normalizeLocationInit({
+      parameter: { toString: 'x', constructor: 'y' },
+    });
+    expect(loc.parameter.toString).toBe('x');
+    expect(loc.parameters.toString).toEqual(['x']);
+    expect(loc.parameter.constructor).toBe('y');
+    expect(loc.parameters.constructor).toEqual(['y']);
   });
 });
 
@@ -143,6 +168,35 @@ describe('serializeReturnValue', () => {
       ),
     ).toBeNull();
   });
+
+  it('detects cross-realm Date and ArrayBuffer created in node:vm', () => {
+    const vmDate = vm.runInNewContext('new Date("2026-01-01T00:00:00Z")');
+    const vmBuffer = vm.runInNewContext('new ArrayBuffer(8)');
+
+    expect(() => serializeReturnValue({ d: vmDate })).toThrow(
+      GasSerializationError,
+    );
+    expect(
+      serializeReturnValue({ d: vmDate }, { onReturnDate: 'nullify' }),
+    ).toBeNull();
+
+    expect(() => serializeReturnValue({ b: vmBuffer })).toThrow(
+      GasSerializationError,
+    );
+    expect(
+      serializeReturnValue({ b: vmBuffer }, { onReturnDate: 'nullify' }),
+    ).toBeNull();
+  });
+
+  it('preserves own __proto__ key when serializing return values', () => {
+    const input = JSON.parse('{"__proto__":{"keep":1},"normal":2}');
+    const output = serializeReturnValue(input) as Record<string, unknown>;
+    expect(Object.hasOwn(output, '__proto__')).toBe(true);
+    expect(Object.getOwnPropertyDescriptor(output, '__proto__')?.value).toEqual(
+      { keep: 1 },
+    );
+    expect(output.normal).toBe(2);
+  });
 });
 
 describe('evaluateHtmlTemplate', () => {
@@ -175,5 +229,26 @@ describe('evaluateHtmlTemplate', () => {
     expect(
       evaluateHtmlTemplate(html, { failOnUnresolvedScriptlets: false }),
     ).toBe(html);
+  });
+
+  it('stringifies JSON.stringify(undefined) consistently for both raw and escaped scriptlets', () => {
+    expect(
+      evaluateHtmlTemplate('<?= JSON.stringify(value) ?>', {
+        variables: { value: undefined },
+      }),
+    ).toBe('undefined');
+    expect(
+      evaluateHtmlTemplate('<?!= JSON.stringify(value) ?>', {
+        variables: { value: undefined },
+      }),
+    ).toBe('undefined');
+  });
+
+  it('does not treat scriptlet-like text inside substituted values as unresolved', () => {
+    expect(
+      evaluateHtmlTemplate('<?!= value ?>', {
+        variables: { value: '<?xml version="1.0"?>' },
+      }),
+    ).toBe('<?xml version="1.0"?>');
   });
 });

@@ -45,9 +45,17 @@ export interface GasHistoryEntry {
 }
 
 // biome-ignore lint/suspicious/noExplicitAny: Generic handler constraint must accept arbitrary typed server functions (e.g. @ciderjs/gasnuki ServerScripts)
-export type GasHandlers = Record<string, (...args: any[]) => any>;
+export type GasHandlerFn = (...args: any[]) => any;
 
-export interface MountGasOptions<THandlers extends GasHandlers = GasHandlers> {
+export type GasHandlers = Record<string, GasHandlerFn>;
+
+export type GasHandlerMap<T> = {
+  [K in keyof T]: GasHandlerFn;
+};
+
+export interface MountGasOptions<
+  THandlers extends GasHandlerMap<THandlers> = GasHandlers,
+> {
   /** ビルド済み HTML ファイルのパス (htmlContent と排他) */
   htmlPath?: string;
   /** 生の HTML 文字列 (htmlPath と排他) */
@@ -95,7 +103,9 @@ export interface GasHostCallLog {
   origin: string;
 }
 
-export interface MountedGasApp<THandlers extends GasHandlers = GasHandlers> {
+export interface MountedGasApp<
+  THandlers extends GasHandlerMap<THandlers> = GasHandlers,
+> {
   /** 二重 iframe 内側 (#userHtmlFrame) の FrameLocator */
   frame: FrameLocator;
   /** 外側 (#sandboxFrame) の FrameLocator */
@@ -108,7 +118,9 @@ export interface MountedGasApp<THandlers extends GasHandlers = GasHandlers> {
   getHistoryLog: () => Promise<GasHistoryEntry[]>;
 }
 
-export type MountGasFn = <THandlers extends GasHandlers = GasHandlers>(
+export type MountGasFn = <
+  THandlers extends GasHandlerMap<THandlers> = GasHandlers,
+>(
   options: MountGasOptions<THandlers>,
 ) => Promise<MountedGasApp<THandlers>>;
 

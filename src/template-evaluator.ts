@@ -58,6 +58,9 @@ function checkSpecialUnicodeInScripts(html: string): void {
   }
 }
 
+const SUPPORTED_SCRIPTLET_RE =
+  /^<\?(!?=)\s*(?:JSON\.stringify\(\s*([A-Za-z_$][\w$.]*)\s*\)|([A-Za-z_$][\w$.]*))\s*\?>$/;
+
 /**
  * Lightweight emulation of GAS `HtmlTemplate.evaluate()` for pre-built HTML:
  * 1. Substitutes `<?!= expr ?>` (raw) and `<?= expr ?>` (HTML-escaped) from `variables`.
@@ -72,39 +75,33 @@ export function evaluateHtmlTemplate(
   const checkSpecialUnicode = options.checkSpecialUnicode ?? true;
   const failOnUnresolvedScriptlets = options.failOnUnresolvedScriptlets ?? true;
 
-  const html = rawHtml.replace(
-    /<\?(!?=)\s*(?:JSON\.stringify\(\s*([A-Za-z_$][\w$.]*)\s*\)|([A-Za-z_$][\w$.]*))\s*\?>/g,
-    (
-      fullMatch,
-      tag: string,
-      jsonExpr: string | undefined,
-      plainExpr: string | undefined,
-    ) => {
+  const html = rawHtml.replace(/<\?[\s\S]*?\?>/g, (fullMatch) => {
+    const parsed = SUPPORTED_SCRIPTLET_RE.exec(fullMatch);
+    if (parsed) {
+      const tag = parsed[1];
+      const jsonExpr = parsed[2];
+      const plainExpr = parsed[3];
       const expr = jsonExpr ?? plainExpr;
-      if (!expr) {
-        return fullMatch;
+      if (expr) {
+        const resolved = resolveVariable(variables, expr);
+        if (resolved.found) {
+          const str = jsonExpr
+            ? String(JSON.stringify(resolved.value))
+            : resolved.value === null || resolved.value === undefined
+              ? ''
+              : String(resolved.value);
+          return tag === '!=' ? str : escapeHtml(str);
+        }
       }
-      const resolved = resolveVariable(variables, expr);
-      if (!resolved.found) {
-        return fullMatch;
-      }
-      const str = jsonExpr
-        ? JSON.stringify(resolved.value)
-        : resolved.value === null || resolved.value === undefined
-          ? ''
-          : String(resolved.value);
-      return tag === '!=' ? str : escapeHtml(str);
-    },
-  );
+    }
 
-  if (failOnUnresolvedScriptlets) {
-    const unresolved = html.match(/<\?[\s\S]*?\?>/);
-    if (unresolved) {
+    if (failOnUnresolvedScriptlets) {
       throw new GasTemplateError(
-        `Unresolved GAS scriptlet found in template HTML: ${unresolved[0]}. Provide it via "template.variables" or set "template.failOnUnresolvedScriptlets: false".`,
+        `Unresolved GAS scriptlet found in template HTML: ${fullMatch}. Provide it via "template.variables" or set "template.failOnUnresolvedScriptlets: false".`,
       );
     }
-  }
+    return fullMatch;
+  });
 
   if (checkSpecialUnicode) {
     checkSpecialUnicodeInScripts(html);
