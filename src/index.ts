@@ -20,6 +20,7 @@ export {
   GasTemplateError,
 } from './template-evaluator.js';
 export type {
+  GasAsyncHandlerMap,
   GasContainerType,
   GasDeliveryMode,
   GasFixtures,

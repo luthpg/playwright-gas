@@ -44,6 +44,16 @@ test.describe('double iframe sandbox, host, url, and history', () => {
     });
     expect(topAccessBlocked).toBe(true);
 
+    const parentDomBlocked = await frame.locator(':root').evaluate(() => {
+      try {
+        void window.parent?.document.body;
+        return false;
+      } catch (err: any) {
+        return err?.name === 'SecurityError';
+      }
+    });
+    expect(parentDomBlocked).toBe(true);
+
     // Remount as dialog and verify top navigation permission is removed
     await mountGas({
       htmlContent: SANDBOX_HTML,

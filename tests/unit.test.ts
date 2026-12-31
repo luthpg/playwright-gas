@@ -2,10 +2,13 @@ import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import {
   evaluateHtmlTemplate,
+  type GasAsyncHandlerMap,
+  type GasHandlerMap,
   GasSerializationError,
   GasTemplateError,
   getSandboxAttribute,
   injectClientShim,
+  type MountGasOptions,
   normalizeLocationInit,
   serializeReturnValue,
 } from '../src/index.js';
@@ -259,5 +262,58 @@ describe('evaluateHtmlTemplate', () => {
         variables: { value: '<?xml version="1.0"?>' },
       }),
     ).toBe('<?xml version="1.0"?>');
+  });
+});
+
+describe('GasAsyncHandlerMap typing', () => {
+  it('accepts both synchronous and Promise-returning mock implementations for sync server interfaces', async () => {
+    interface ServerScripts {
+      getUser: (id: string) => { id: string; name: string };
+      saveItem: (title: string) => void;
+    }
+
+    // Compatible with @ciderjs/gasnuki PartialScriptType<ServerScripts>
+    const gasnukiMocks: Partial<{
+      getUser: (id: string) => Promise<{ id: string; name: string }>;
+      saveItem: (title: string) => Promise<void>;
+    }> = {
+      getUser: async (id) => ({ id, name: `User ${id}` }),
+    };
+
+    const saved: string[] = [];
+    const options: MountGasOptions<ServerScripts> = {
+      htmlContent: '<div>ok</div>',
+      handlers: {
+        ...gasnukiMocks,
+        // Contextual void return (Array.prototype.push returns number) must remain assignable
+        saveItem: (title) => saved.push(title),
+      },
+    };
+
+    // Forwarding Partial<T> from a generic wrapper must remain assignable
+    function createWrapperOptions<T extends GasHandlerMap<T>>(
+      handlers: Partial<T>,
+    ): MountGasOptions<T> {
+      return {
+        htmlContent: '<div>ok</div>',
+        handlers,
+      };
+    }
+
+    const wrapped = createWrapperOptions<ServerScripts>({
+      saveItem: (title) => {
+        saved.push(title);
+      },
+    });
+
+    const asyncMap: Partial<GasAsyncHandlerMap<ServerScripts>> =
+      options.handlers ?? {};
+    expect(await asyncMap.getUser?.('42')).toEqual({
+      id: '42',
+      name: 'User 42',
+    });
+    asyncMap.saveItem?.('a');
+    wrapped.handlers?.saveItem?.('b');
+    expect(saved).toEqual(['a', 'b']);
   });
 });

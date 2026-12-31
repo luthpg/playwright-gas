@@ -17,6 +17,7 @@ import { getSandboxAttribute } from './sandbox-modes.js';
 import { GasSerializationError, serializeReturnValue } from './serializer.js';
 import { evaluateHtmlTemplate } from './template-evaluator.js';
 import type {
+  GasAsyncHandlerMap,
   GasFixtures,
   GasHandlerMap,
   GasHandlers,
@@ -32,7 +33,8 @@ const GAS_HOST_ORIGIN = 'https://gas-host.local';
 const GAS_HOST_URL = `${GAS_HOST_ORIGIN}/`;
 const GAS_SANDBOX_ORIGIN = 'https://gas-sandbox.local';
 const GAS_SANDBOX_URL = `${GAS_SANDBOX_ORIGIN}/sandbox`;
-const GAS_USER_HTML_URL = `${GAS_SANDBOX_ORIGIN}/userCodeAppPanel`;
+const GAS_USER_HTML_ORIGIN = 'https://gas-user.local';
+const GAS_USER_HTML_URL = `${GAS_USER_HTML_ORIGIN}/userCodeAppPanel`;
 const BRIDGE_NAME = '__playwrightGasBridge';
 
 interface BridgePayload {
@@ -365,7 +367,7 @@ export function createGasFixtures(): Fixtures<
         return {
           frame,
           sandboxFrame,
-          setHandlers(nextHandlers: Partial<THandlers>) {
+          setHandlers(nextHandlers: Partial<GasAsyncHandlerMap<THandlers>>) {
             controller.handlers = {
               ...controller.handlers,
               ...(nextHandlers as GasHandlers),
